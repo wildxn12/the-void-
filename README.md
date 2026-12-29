@@ -30,6 +30,26 @@ Option B, on GitHub (nothing to install)
 - VOID POWER: duration (1-10 s), aura, particles, purple energy, sound, screen effects.
 - SKIN COLOR and SETTINGS work as before. Void mode is pure black (#000000) and overrides the color.
 
+## Cosmic skills
+R = Cosmic Burst (radius 12, 12 s), G = Gravity Collapse (radius 18, 35 s),
+V = Cosmic Domain: Annihilation (radius 64, 30 s, 180 s).
+Press once for the preview, again to confirm.
+
+**Back up your world first. Destroyed blocks drop nothing and cannot be undone.**
+
+Terrain destruction and mob damage are OFF until the owner (single-player host, or op level 4) enables them,
+in COSMIC SKILLS or with commands:
+`/thevoid terrain on|off`, `mobdamage on|off`, `strength 1-5`, `radius 1-128`, `pertick 10-2000`,
+`allow <player>`, `revoke <player>`, `protect add|remove <block id>`, `stop`.
+
+- Never removed: bedrock, command/structure blocks, barriers, portals, reinforced deepslate,
+  fluids, and any block with stored data (chests, furnaces, signs, spawners).
+- Spawn protection, world border, adventure mode and Forge break events are respected.
+  A claim mod that does not use Forge break events may not be detected: test before relying on it.
+- No neighbor updates: some torches, sand or water can stay floating until something updates them.
+- At 300 blocks/tick a full Domain may end before every block in range is processed.
+- Cooldowns reset when the server restarts.
+
 ## Behavior to know
 - Only the skin turns black. Armor, held items, capes and elytra keep their look.
 - The hurt flash, fog or a shader pack can tint the black.

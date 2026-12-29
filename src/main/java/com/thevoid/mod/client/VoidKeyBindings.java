@@ -14,5 +14,17 @@ public final class VoidKeyBindings {
             KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_L,
             "key.categories.thevoid");
 
+    public static final KeyMapping BURST = new KeyMapping("key.thevoid.burst",
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R,
+            "key.categories.thevoid");
+
+    public static final KeyMapping COLLAPSE = new KeyMapping("key.thevoid.collapse",
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G,
+            "key.categories.thevoid");
+
+    public static final KeyMapping DOMAIN = new KeyMapping("key.thevoid.domain",
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V,
+            "key.categories.thevoid");
+
     private VoidKeyBindings() {}
 }

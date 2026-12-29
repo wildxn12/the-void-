@@ -2,6 +2,13 @@ package com.thevoid.mod.net;
 
 import com.thevoid.mod.SkinSettings;
 import com.thevoid.mod.TheVoidMod;
+import com.thevoid.mod.VoidServerConfig;
+import com.thevoid.mod.client.VoidClientEvents;
+import com.thevoid.mod.client.VoidSkillClient;
+import com.thevoid.mod.skill.VoidSkill;
+import com.thevoid.mod.skill.VoidSkillServer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
 import com.thevoid.mod.client.VoidSkinManager;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -23,7 +30,7 @@ import java.util.function.Supplier;
 
 /** Optional channel: joining servers or clients without the mod still works. */
 public final class VoidNetwork {
-    private static final String VERSION = "2";
+    private static final String VERSION = "3";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TheVoidMod.MOD_ID, "main"),
             () -> VERSION,
@@ -44,7 +51,91 @@ public final class VoidNetwork {
         static Sync read(FriendlyByteBuf buf) { return new Sync(buf.readUUID(), SkinSettings.read(buf)); }
     }
 
+    public record Cast(int skill, BlockPos target) {
+        void write(FriendlyByteBuf buf) {
+            buf.writeVarInt(skill);
+            buf.writeBlockPos(target);
+        }
+        static Cast read(FriendlyByteBuf buf) { return new Cast(buf.readVarInt(), buf.readBlockPos()); }
+    }
+
+    /** skill -1 means "stop this caster's effect". */
+    public record Effect(int skill, BlockPos center, int radius, int caster) {
+        void write(FriendlyByteBuf buf) {
+            buf.writeVarInt(skill);
+            buf.writeBlockPos(center);
+            buf.writeVarInt(radius);
+            buf.writeVarInt(caster);
+        }
+        static Effect read(FriendlyByteBuf buf) {
+            return new Effect(buf.readVarInt(), buf.readBlockPos(), buf.readVarInt(), buf.readVarInt());
+        }
+    }
+
+    public record Rules(boolean terrain, boolean mobDamage, int maxRadius, int strength) {
+        void write(FriendlyByteBuf buf) {
+            buf.writeBoolean(terrain);
+            buf.writeBoolean(mobDamage);
+            buf.writeVarInt(maxRadius);
+            buf.writeVarInt(strength);
+        }
+        static Rules read(FriendlyByteBuf buf) {
+            return new Rules(buf.readBoolean(), buf.readBoolean(), buf.readVarInt(), buf.readVarInt());
+        }
+        static Rules current() {
+            return new Rules(VoidServerConfig.TERRAIN.get(), VoidServerConfig.MOB_DAMAGE.get(),
+                    VoidServerConfig.MAX_RADIUS.get(), VoidServerConfig.STRENGTH.get());
+        }
+    }
+
+    public static void sendEffect(ServerPlayer caster, VoidSkill skill, BlockPos center, int radius) {
+        broadcast(caster, new Effect(skill.ordinal(), center, radius, caster.getId()));
+    }
+
+    public static void sendStop(ServerPlayer caster) {
+        broadcast(caster, new Effect(-1, caster.blockPosition(), 0, caster.getId()));
+    }
+
+    private static void broadcast(ServerPlayer caster, Effect effect) {
+        for (ServerPlayer other : caster.serverLevel().players()) {
+            boolean near = effect.skill() < 0 || other.blockPosition().distSqr(effect.center()) < 192 * 192;
+            if (near && CHANNEL.isRemotePresent(other.connection.connection)) {
+                CHANNEL.send(PacketDistributor.PLAYER.with(() -> other), effect);
+            }
+        }
+    }
+
+    public static void sendRulesToAll(MinecraftServer server) {
+        server.getPlayerList().getPlayers().forEach(VoidNetwork::sendRules);
+    }
+
+    private static void sendRules(ServerPlayer player) {
+        if (CHANNEL.isRemotePresent(player.connection.connection)) {
+            CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), Rules.current());
+        }
+    }
+
     public static void register() {
+        CHANNEL.messageBuilder(Cast.class, 2, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(Cast::write).decoder(Cast::read)
+                .consumerMainThread((msg, ctx) -> {
+                    ServerPlayer sender = ctx.get().getSender();
+                    VoidSkill[] skills = VoidSkill.values();
+                    if (sender != null && msg.skill() >= 0 && msg.skill() < skills.length) {
+                        VoidSkillServer.cast(sender, skills[msg.skill()], msg.target());
+                    }
+                }).add();
+        CHANNEL.messageBuilder(Effect.class, 3, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(Effect::write).decoder(Effect::read)
+                .consumerMainThread((msg, ctx) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+                    if (msg.skill() < 0) VoidSkillClient.stop(msg.caster());
+                    else VoidSkillClient.start(msg.skill(), msg.center(), msg.radius(), msg.caster());
+                })).add();
+        CHANNEL.messageBuilder(Rules.class, 4, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(Rules::write).decoder(Rules::read)
+                .consumerMainThread((msg, ctx) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                        () -> () -> VoidClientEvents.onRules(msg.terrain(), msg.mobDamage(),
+                                msg.maxRadius(), msg.strength()))).add();
         CHANNEL.messageBuilder(Update.class, 0, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(Update::write).decoder(Update::read)
                 .consumerMainThread(VoidNetwork::onUpdate).add();
@@ -78,6 +169,7 @@ public final class VoidNetwork {
         @SubscribeEvent
         public static void login(PlayerEvent.PlayerLoggedInEvent event) {
             if (event.getEntity() instanceof ServerPlayer player) {
+                sendRules(player);
                 SERVER_STATE.forEach((id, s) -> send(player, new Sync(id, s)));
             }
         }

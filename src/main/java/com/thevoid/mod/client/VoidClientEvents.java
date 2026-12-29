@@ -3,6 +3,7 @@ package com.thevoid.mod.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.thevoid.mod.TheVoidMod;
 import com.thevoid.mod.VoidConfig;
+import com.thevoid.mod.skill.VoidSkill;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -44,12 +45,21 @@ public final class VoidClientEvents {
             }
             VoidConfig.VOID_ON.set(!VoidConfig.VOID_ON.get());
             VoidSkinManager.saveAndShare();
+        } else if (VoidKeyBindings.BURST.isActiveAndMatches(key)) {
+            VoidSkillClient.press(VoidSkill.BURST);
+        } else if (VoidKeyBindings.COLLAPSE.isActiveAndMatches(key)) {
+            VoidSkillClient.press(VoidSkill.COLLAPSE);
+        } else if (VoidKeyBindings.DOMAIN.isActiveAndMatches(key)) {
+            VoidSkillClient.press(VoidSkill.DOMAIN);
         }
     }
 
     @SubscribeEvent
     public static void tick(TickEvent.ClientTickEvent event) {
-        if (event.phase == TickEvent.Phase.END) VoidSkinManager.tick();
+        if (event.phase == TickEvent.Phase.END) {
+            VoidSkinManager.tick();
+            VoidSkillClient.tick();
+        }
     }
 
     @SubscribeEvent
@@ -60,6 +70,13 @@ public final class VoidClientEvents {
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         VoidSkinManager.clear();
+        VoidSkillClient.clear();
+        VoidSkillClient.rules(false, false, 64, 3);
+    }
+
+    public static void onRules(boolean terrain, boolean mobDamage, int maxRadius, int strength) {
+        VoidSkillClient.rules(terrain, mobDamage, maxRadius, strength);
+        if (Minecraft.getInstance().screen instanceof VoidSkillScreen screen) screen.refresh();
     }
 
     @Mod.EventBusSubscriber(modid = TheVoidMod.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
@@ -68,6 +85,9 @@ public final class VoidClientEvents {
         public static void keys(RegisterKeyMappingsEvent event) {
             event.register(VoidKeyBindings.OPEN_MENU);
             event.register(VoidKeyBindings.TRANSFORM);
+            event.register(VoidKeyBindings.BURST);
+            event.register(VoidKeyBindings.COLLAPSE);
+            event.register(VoidKeyBindings.DOMAIN);
         }
 
         @SubscribeEvent

@@ -4,7 +4,7 @@ import com.thevoid.mod.VoidConfig;
 
 public class VoidMainScreen extends VoidScreen {
     public VoidMainScreen() {
-        super("THE VOID", 154);
+        super("THE VOID", 178);
     }
 
     @Override
@@ -23,6 +23,8 @@ public class VoidMainScreen extends VoidScreen {
                 () -> minecraft.setScreen(new VoidSkinScreen())));
         addRenderableWidget(new VoidButton(x, top + 98, w, "SETTINGS",
                 () -> minecraft.setScreen(new VoidSettingsScreen())));
-        addRenderableWidget(new VoidButton(x, top + 122, w, "EXIT", this::onClose));
+        addRenderableWidget(new VoidButton(x, top + 122, w, "COSMIC SKILLS",
+                () -> minecraft.setScreen(new VoidSkillScreen())));
+        addRenderableWidget(new VoidButton(x, top + 146, w, "EXIT", this::onClose));
     }
 }

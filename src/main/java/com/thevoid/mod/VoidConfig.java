@@ -5,7 +5,8 @@ import net.minecraftforge.common.ForgeConfigSpec;
 public final class VoidConfig {
     public static final ForgeConfigSpec SPEC;
     public static final ForgeConfigSpec.BooleanValue COLOR_ON, VOID_ON, SHOW_HUD, SHOW_OTHERS, SHARE,
-            SOUND, SCREEN_FX;
+            SOUND, SCREEN_FX,
+            PREVIEW, DOMAIN_FX;
     public static final ForgeConfigSpec.IntValue RGB, DURATION;
     public static final ForgeConfigSpec.DoubleValue INTENSITY, AURA, PARTICLES, ENERGY;
 
@@ -24,6 +25,8 @@ public final class VoidConfig {
         SHOW_HUD = b.define("showIndicator", true);
         SHOW_OTHERS = b.define("showOtherPlayersColors", true);
         SHARE = b.define("shareMyColors", true);
+        PREVIEW = b.define("destructionPreview", true);
+        DOMAIN_FX = b.define("domainVisuals", true);
         SPEC = b.build();
     }
 
