@@ -28,8 +28,16 @@ import java.util.*;
 public final class VoidSkinManager {
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    private record Applied(PlayerInfo info, ResourceLocation original, ResourceLocation ours,
-                           SkinSettings settings, int sourceHash) {}
+    /** Cached copy of one player's skin, so fading never re-reads the GPU every tick. */
+    private static final class Applied {
+        PlayerInfo info;
+        ResourceLocation original, ours;
+        DynamicTexture texture;
+        int width, height;
+        int[] source;
+        int sourceHash, colorKey;
+        float blackness;
+    }
 
     private static final Map<UUID, Applied> APPLIED = new HashMap<>();
     private static final Map<UUID, SkinSettings> REMOTE = new HashMap<>();
@@ -39,7 +47,7 @@ public final class VoidSkinManager {
     public static SkinSettings local() {
         return new SkinSettings(VoidConfig.COLOR_ON.get(), VoidConfig.RGB.get(),
                 VoidConfig.INTENSITY.get().floatValue(), VoidConfig.VOID_ON.get(),
-                VoidConfig.DARKNESS.get().floatValue());
+                VoidConfig.DURATION.get());
     }
 
     public static void setRemote(UUID id, SkinSettings settings) {
@@ -58,7 +66,7 @@ public final class VoidSkinManager {
 
     public static void tick() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.getConnection() == null || mc.player == null) return;
+        if (mc.getConnection() == null || mc.player == null || mc.isPaused()) return;
         boolean recheck = ++ticks % 20 == 0;
         UUID me = mc.player.getUUID();
         for (PlayerInfo info : mc.getConnection().getOnlinePlayers()) {
@@ -66,42 +74,73 @@ public final class VoidSkinManager {
             SkinSettings wanted = id.equals(me) ? local()
                     : VoidConfig.SHOW_OTHERS.get() ? REMOTE.getOrDefault(id, SkinSettings.NONE)
                     : SkinSettings.NONE;
+            VoidTransition.Step step = VoidTransition.advance(id, wanted.voidOn(), wanted.duration());
             try {
-                update(id, info, wanted, recheck);
+                update(id, info, wanted, VoidTransition.ease(step.progress()), recheck);
             } catch (ReflectiveOperationException | RuntimeException e) {
                 LOGGER.error("The Void could not recolor the skin of {}", id, e);
             }
+            VoidEffects.tick(id, step);
         }
     }
 
-    private static void update(UUID id, PlayerInfo info, SkinSettings wanted, boolean recheck)
+    private static void update(UUID id, PlayerInfo info, SkinSettings wanted, float blackness, boolean recheck)
             throws ReflectiveOperationException {
-        Applied old = APPLIED.get(id);
-        if (wanted.isNeutral()) {
-            if (old != null) restore(id);
+        Applied state = APPLIED.get(id);
+        if (!wanted.colorOn() && blackness <= 0F) {
+            if (state != null) restore(id);
             return;
         }
         info.getSkinLocation(); // starts the normal skin download
         Map<MinecraftProfileTexture.Type, ResourceLocation> textures = textures(info);
         ResourceLocation current = textures.get(MinecraftProfileTexture.Type.SKIN);
-        boolean oursShowing = old != null && old.info() == info && old.ours().equals(current);
-        if (oursShowing && old.settings().equals(wanted) && !recheck) return;
+        boolean showing = state != null && state.info == info && state.ours.equals(current);
+        int colorKey = wanted.colorOn()
+                ? Objects.hash(wanted.rgb(), wanted.intensity()) : 0;
+        boolean changed = !showing || state.colorKey != colorKey || state.blackness != blackness;
 
-        ResourceLocation original = oursShowing ? old.original() : current;
-        ResourceLocation source = original != null ? original : DefaultPlayerSkin.getDefaultSkin(id);
-        NativeImage image = download(source);
-        if (image == null) return;
-        int hash = hash(image);
-        if (oursShowing && old.settings().equals(wanted) && old.sourceHash() == hash) {
-            image.close();
-            return;
+        if (!showing || recheck) {
+            ResourceLocation original = showing ? state.original : current;
+            ResourceLocation from = original != null ? original : DefaultPlayerSkin.getDefaultSkin(id);
+            try (NativeImage image = download(from)) {
+                if (image == null) return;
+                int hash = hash(image);
+                if (state == null || state.width != image.getWidth() || state.height != image.getHeight()) {
+                    if (state != null) restore(id);
+                    state = new Applied();
+                    state.width = image.getWidth();
+                    state.height = image.getHeight();
+                    state.source = new int[state.width * state.height];
+                    state.ours = new ResourceLocation(TheVoidMod.MOD_ID, "skin/" + id.toString().replace("-", ""));
+                    state.texture = new DynamicTexture(new NativeImage(state.width, state.height, true));
+                    Minecraft.getInstance().getTextureManager().register(state.ours, state.texture);
+                    APPLIED.put(id, state);
+                    changed = true;
+                }
+                changed |= state.sourceHash != hash;
+                state.sourceHash = hash;
+                state.info = info;
+                state.original = original;
+                for (int y = 0; y < state.height; y++) {
+                    for (int x = 0; x < state.width; x++) {
+                        state.source[y * state.width + x] = image.getPixelRGBA(x, y);
+                    }
+                }
+            }
         }
-        recolor(image, wanted);
-        ResourceLocation ours = new ResourceLocation(TheVoidMod.MOD_ID,
-                "skin/" + id.toString().replace("-", ""));
-        Minecraft.getInstance().getTextureManager().register(ours, new DynamicTexture(image));
-        textures.put(MinecraftProfileTexture.Type.SKIN, ours);
-        APPLIED.put(id, new Applied(info, original, ours, wanted, hash));
+
+        NativeImage out = state.texture.getPixels();
+        if (changed && out != null) {
+            state.colorKey = colorKey;
+            state.blackness = blackness;
+            for (int y = 0; y < state.height; y++) {
+                for (int x = 0; x < state.width; x++) {
+                    out.setPixelRGBA(x, y, recolor(state.source[y * state.width + x], wanted, blackness));
+                }
+            }
+            state.texture.upload();
+        }
+        textures.put(MinecraftProfileTexture.Type.SKIN, state.ours);
     }
 
     /** Reads the loaded texture back from the GPU (works for online and default skins). */
@@ -124,28 +163,19 @@ public final class VoidSkinManager {
         return hash;
     }
 
-    private static void recolor(NativeImage image, SkinSettings s) {
-        for (int y = 0; y < image.getHeight(); y++) {
-            for (int x = 0; x < image.getWidth(); x++) {
-                int p = image.getPixelRGBA(x, y); // packed as ABGR
-                int a = p >>> 24;
-                if (a == 0) continue;
-                float r = p & 0xFF, g = (p >> 8) & 0xFF, b = (p >> 16) & 0xFF;
-                if (s.colorOn()) {
-                    float light = 0.299F * r + 0.587F * g + 0.114F * b;
-                    r = mix(r, shade((s.rgb() >> 16) & 0xFF, light), s.intensity());
-                    g = mix(g, shade((s.rgb() >> 8) & 0xFF, light), s.intensity());
-                    b = mix(b, shade(s.rgb() & 0xFF, light), s.intensity());
-                }
-                if (s.voidOn()) {
-                    float d = s.darkness();
-                    r = r * (1 - 0.88F * d) + 6 * d;
-                    g = g * (1 - 0.90F * d) + 2 * d;
-                    b = b * (1 - 0.82F * d) + 10 * d;
-                }
-                image.setPixelRGBA(x, y, a << 24 | clamp(b) << 16 | clamp(g) << 8 | clamp(r));
-            }
+    /** Color first, then fade to #000000. Alpha is never changed. Pixels are packed as ABGR. */
+    private static int recolor(int p, SkinSettings s, float blackness) {
+        int a = p >>> 24;
+        if (a == 0) return p;
+        float r = p & 0xFF, g = (p >> 8) & 0xFF, b = (p >> 16) & 0xFF;
+        if (s.colorOn()) {
+            float light = 0.299F * r + 0.587F * g + 0.114F * b;
+            r = mix(r, shade((s.rgb() >> 16) & 0xFF, light), s.intensity());
+            g = mix(g, shade((s.rgb() >> 8) & 0xFF, light), s.intensity());
+            b = mix(b, shade(s.rgb() & 0xFF, light), s.intensity());
         }
+        float keep = 1F - blackness;
+        return a << 24 | clamp(b * keep) << 16 | clamp(g * keep) << 8 | clamp(r * keep);
     }
 
     /** Keeps the original light and shadow while changing the hue. */
@@ -181,12 +211,12 @@ public final class VoidSkinManager {
     private static void restore(UUID id) throws ReflectiveOperationException {
         Applied applied = APPLIED.remove(id);
         if (applied == null) return;
-        Map<MinecraftProfileTexture.Type, ResourceLocation> textures = textures(applied.info());
-        if (applied.ours().equals(textures.get(MinecraftProfileTexture.Type.SKIN))) {
-            if (applied.original() == null) textures.remove(MinecraftProfileTexture.Type.SKIN);
-            else textures.put(MinecraftProfileTexture.Type.SKIN, applied.original());
+        Map<MinecraftProfileTexture.Type, ResourceLocation> textures = textures(applied.info);
+        if (applied.ours.equals(textures.get(MinecraftProfileTexture.Type.SKIN))) {
+            if (applied.original == null) textures.remove(MinecraftProfileTexture.Type.SKIN);
+            else textures.put(MinecraftProfileTexture.Type.SKIN, applied.original);
         }
-        Minecraft.getInstance().getTextureManager().release(applied.ours());
+        Minecraft.getInstance().getTextureManager().release(applied.ours);
     }
 
     public static void clear() {
@@ -198,6 +228,8 @@ public final class VoidSkinManager {
             }
         }
         REMOTE.clear();
+        VoidTransition.clear();
+        VoidEffects.clear();
     }
 
     private VoidSkinManager() {}

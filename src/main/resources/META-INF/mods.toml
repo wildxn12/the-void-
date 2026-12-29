@@ -4,7 +4,7 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="thevoid"
-version="1.0.0"
+version="1.1.0"
 displayName="The Void"
 description='''Recolor your skin and enter THE VOID. Press K.'''
 displayTest="IGNORE_ALL_VERSION"

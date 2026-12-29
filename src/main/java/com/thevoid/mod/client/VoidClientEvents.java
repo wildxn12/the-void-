@@ -34,8 +34,16 @@ public final class VoidClientEvents {
 
     private static void open(InputConstants.Key key) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.screen == null && mc.player != null && VoidKeyBindings.OPEN_MENU.isActiveAndMatches(key)) {
+        if (mc.screen != null || mc.player == null) return;
+        if (VoidKeyBindings.OPEN_MENU.isActiveAndMatches(key)) {
             mc.setScreen(new VoidMainScreen());
+        } else if (VoidKeyBindings.TRANSFORM.isActiveAndMatches(key)) {
+            // L is also vanilla's Advancements key: discard that click so only the transformation runs.
+            if (mc.options.keyAdvancements.isActiveAndMatches(key)) {
+                while (mc.options.keyAdvancements.consumeClick()) { }
+            }
+            VoidConfig.VOID_ON.set(!VoidConfig.VOID_ON.get());
+            VoidSkinManager.saveAndShare();
         }
     }
 
@@ -59,10 +67,31 @@ public final class VoidClientEvents {
         @SubscribeEvent
         public static void keys(RegisterKeyMappingsEvent event) {
             event.register(VoidKeyBindings.OPEN_MENU);
+            event.register(VoidKeyBindings.TRANSFORM);
         }
 
         @SubscribeEvent
         public static void overlays(RegisterGuiOverlaysEvent event) {
+            // Purple edge glow, strongest halfway through a transformation.
+            event.registerBelowAll("transform_fx", (gui, graphics, partialTick, width, height) -> {
+                Minecraft mc = Minecraft.getInstance();
+                if (!VoidConfig.SCREEN_FX.get() || mc.player == null) return;
+                float progress = VoidTransition.progress(mc.player.getUUID());
+                if (progress <= 0F || progress >= 1F) return;
+                float strength = (float) Math.sin(Math.PI * progress);
+                int color = (int) (strength * 110) << 24 | 0x3A0A70;
+                int clear = 0x003A0A70;
+                int edgeY = height / 4;
+                graphics.fillGradient(0, 0, width, edgeY, color, clear);
+                graphics.fillGradient(0, height - edgeY, width, height, clear, color);
+                int strip = Math.max(1, width / 80);
+                for (int i = 0; i < 10; i++) {
+                    int side = (int) (strength * 110 * (10 - i) / 10F) << 24 | 0x3A0A70;
+                    graphics.fill(i * strip, edgeY, (i + 1) * strip, height - edgeY, side);
+                    graphics.fill(width - (i + 1) * strip, edgeY, width - i * strip, height - edgeY, side);
+                }
+            });
+
             event.registerAboveAll("indicator", (gui, graphics, partialTick, width, height) -> {
                 Minecraft mc = Minecraft.getInstance();
                 if (!VoidConfig.VOID_ON.get() || !VoidConfig.SHOW_HUD.get()

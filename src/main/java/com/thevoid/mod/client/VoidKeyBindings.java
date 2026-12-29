@@ -10,5 +10,9 @@ public final class VoidKeyBindings {
             KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K,
             "key.categories.thevoid");
 
+    public static final KeyMapping TRANSFORM = new KeyMapping("key.thevoid.transform",
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_L,
+            "key.categories.thevoid");
+
     private VoidKeyBindings() {}
 }

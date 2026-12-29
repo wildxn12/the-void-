@@ -22,17 +22,23 @@ Option B, on GitHub (nothing to install)
 3. Start the Forge 1.20.1 profile.
 
 ## Use
-- Press **K** in game (change it in Options > Controls > THE VOID). ESC closes.
-- ENTER THE VOID darkens your skin; the Darkness slider sets how much. Press again to leave.
-- SKIN COLOR: pick a swatch or RGB, set Intensity, or RESET. The preview shows if the window is wide enough.
-- SETTINGS: HUD indicator, share your colors, see others' colors.
+- **L**: transform into THE VOID or back (fades over the set duration). **K**: menu.
+  Both keys can be changed in Options > Controls > THE VOID.
+- L is also vanilla's Advancements key. While both use L, only the transformation runs;
+  open Advancements from the Esc menu, or rebind either key.
+- ENTER / LEAVE THE VOID in the menu does the same as L.
+- VOID POWER: duration (1-10 s), aura, particles, purple energy, sound, screen effects.
+- SKIN COLOR and SETTINGS work as before. Void mode is pure black (#000000) and overrides the color.
 
 ## Behavior to know
-- Color applies to the whole skin texture, including hair and clothes. Both layers keep their detail.
-- On your screen it works on any server. Others see your colors only if the server AND their client have the mod.
-- Capes are unchanged. Your head icon in the player list is recolored too.
-- Mods that replace player rendering or skins may override it.
+- Only the skin turns black. Armor, held items, capes and elytra keep their look.
+- The hurt flash, fog or a shader pack can tint the black.
+- Effects use vanilla particles and sounds and are hidden for invisible or spectating players.
+  The game's Particles video setting also limits them.
+- Others see your transformation only if the server AND their client have this version.
+  Update the server and all players together.
 
 ## Test checklist
-K opens once when held / Steve and Alex skins / hat and jacket layers / first-person arm /
-Void on then off restores your color / Reset / relog keeps settings / vanilla server join / two modded players.
+Steve and Alex: all parts and second layers black / first-person arm / L fades ~3 s both ways /
+L pressed repeatedly mid-fade / relog while Void / color restored afterwards / trail in third person /
+K menu and VOID POWER sliders / Oculus with and without a shader pack / two modded players.

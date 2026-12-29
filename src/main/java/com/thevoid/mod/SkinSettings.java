@@ -4,8 +4,8 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.util.Mth;
 
 /** One player's look. Safe to load on a dedicated server. */
-public record SkinSettings(boolean colorOn, int rgb, float intensity, boolean voidOn, float darkness) {
-    public static final SkinSettings NONE = new SkinSettings(false, 0, 0F, false, 0F);
+public record SkinSettings(boolean colorOn, int rgb, float intensity, boolean voidOn, int duration) {
+    public static final SkinSettings NONE = new SkinSettings(false, 0, 0F, false, 3);
 
     public boolean isNeutral() {
         return !colorOn && !voidOn;
@@ -16,7 +16,7 @@ public record SkinSettings(boolean colorOn, int rgb, float intensity, boolean vo
         buf.writeInt(rgb);
         buf.writeFloat(intensity);
         buf.writeBoolean(voidOn);
-        buf.writeFloat(darkness);
+        buf.writeInt(duration);
     }
 
     public static SkinSettings read(FriendlyByteBuf buf) {
@@ -24,7 +24,7 @@ public record SkinSettings(boolean colorOn, int rgb, float intensity, boolean vo
         int rgb = buf.readInt() & 0xFFFFFF;
         float intensity = Mth.clamp(buf.readFloat(), 0F, 1F);
         boolean voidOn = buf.readBoolean();
-        float darkness = Mth.clamp(buf.readFloat(), 0F, 1F);
-        return new SkinSettings(colorOn, rgb, intensity, voidOn, darkness);
+        int duration = Mth.clamp(buf.readInt(), 1, 10);
+        return new SkinSettings(colorOn, rgb, intensity, voidOn, duration);
     }
 }

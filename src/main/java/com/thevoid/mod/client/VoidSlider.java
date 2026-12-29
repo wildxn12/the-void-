@@ -6,24 +6,27 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.network.chat.Component;
 
 import java.util.function.DoubleConsumer;
+import java.util.function.DoubleFunction;
 
 public class VoidSlider extends AbstractSliderButton {
-    private final String label;
-    private final int max;
+    private final DoubleFunction<String> text;
     private final DoubleConsumer onChange;
 
     /** value is 0..1; max is only used for the number shown. */
     public VoidSlider(int x, int y, int width, String label, int max, double value, DoubleConsumer onChange) {
+        this(x, y, width, value, v -> label + ": " + Math.round(v * max), onChange);
+    }
+
+    public VoidSlider(int x, int y, int width, double value, DoubleFunction<String> text, DoubleConsumer onChange) {
         super(x, y, width, 20, Component.empty(), value);
-        this.label = label;
-        this.max = max;
+        this.text = text;
         this.onChange = onChange;
         updateMessage();
     }
 
     @Override
     protected void updateMessage() {
-        setMessage(Component.literal(label + ": " + Math.round(value * max)));
+        setMessage(Component.literal(text.apply(value)));
     }
 
     @Override

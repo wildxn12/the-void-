@@ -17,8 +17,8 @@ public class VoidMainScreen extends VoidScreen {
             VoidSkinManager.saveAndShare();
             rebuildWidgets();
         }));
-        addRenderableWidget(new VoidSlider(x, top + 50, w, "Darkness %", 100,
-                VoidConfig.DARKNESS.get(), VoidConfig.DARKNESS::set));
+        addRenderableWidget(new VoidButton(x, top + 50, w, "VOID POWER",
+                () -> minecraft.setScreen(new VoidPowerScreen())));
         addRenderableWidget(new VoidButton(x, top + 74, w, "SKIN COLOR",
                 () -> minecraft.setScreen(new VoidSkinScreen())));
         addRenderableWidget(new VoidButton(x, top + 98, w, "SETTINGS",
