@@ -22,11 +22,12 @@ jobs:
           distribution: temurin
 
       - name: Build The Void
-        working-directory: ./thevoid
-        run: chmod +x gradlew && ./gradlew build
+        run: |
+          chmod +x gradlew
+          ./gradlew build
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: thevoid-jar
-          path: thevoid/build/libs/*.jar
+          path: build/libs/*.jar
