@@ -8,6 +8,7 @@ import com.thevoid.mod.client.VoidSkillClient;
 import com.thevoid.mod.skill.VoidSkill;
 import com.thevoid.mod.skill.VoidSkillServer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.MinecraftServer;
 import com.thevoid.mod.client.VoidSkinManager;
 import net.minecraft.network.FriendlyByteBuf;
@@ -30,7 +31,7 @@ import java.util.function.Supplier;
 
 /** Optional channel: joining servers or clients without the mod still works. */
 public final class VoidNetwork {
-    private static final String VERSION = "3";
+    private static final String VERSION = "4";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(TheVoidMod.MOD_ID, "main"),
             () -> VERSION,
@@ -60,15 +61,22 @@ public final class VoidNetwork {
     }
 
     /** skill -1 means "stop this caster's effect". */
-    public record Effect(int skill, BlockPos center, int radius, int caster) {
+    public record Effect(int skill, BlockPos center, Vec3 end, int radius, int caster, long seed, int[] targets) {
         void write(FriendlyByteBuf buf) {
             buf.writeVarInt(skill);
             buf.writeBlockPos(center);
+            buf.writeDouble(end.x);
+            buf.writeDouble(end.y);
+            buf.writeDouble(end.z);
             buf.writeVarInt(radius);
             buf.writeVarInt(caster);
+            buf.writeLong(seed);
+            buf.writeVarIntArray(targets);
         }
         static Effect read(FriendlyByteBuf buf) {
-            return new Effect(buf.readVarInt(), buf.readBlockPos(), buf.readVarInt(), buf.readVarInt());
+            return new Effect(buf.readVarInt(), buf.readBlockPos(),
+                    new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()),
+                    buf.readVarInt(), buf.readVarInt(), buf.readLong(), buf.readVarIntArray(64));
         }
     }
 
@@ -88,12 +96,13 @@ public final class VoidNetwork {
         }
     }
 
-    public static void sendEffect(ServerPlayer caster, VoidSkill skill, BlockPos center, int radius) {
-        broadcast(caster, new Effect(skill.ordinal(), center, radius, caster.getId()));
+    public static void sendEffect(ServerPlayer caster, VoidSkill skill, BlockPos center, Vec3 end,
+                                  int radius, long seed, int[] targets) {
+        broadcast(caster, new Effect(skill.ordinal(), center, end, radius, caster.getId(), seed, targets));
     }
 
     public static void sendStop(ServerPlayer caster) {
-        broadcast(caster, new Effect(-1, caster.blockPosition(), 0, caster.getId()));
+        broadcast(caster, new Effect(-1, caster.blockPosition(), caster.position(), 0, caster.getId(), 0L, new int[0]));
     }
 
     private static void broadcast(ServerPlayer caster, Effect effect) {
@@ -129,7 +138,7 @@ public final class VoidNetwork {
                 .encoder(Effect::write).decoder(Effect::read)
                 .consumerMainThread((msg, ctx) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
                     if (msg.skill() < 0) VoidSkillClient.stop(msg.caster());
-                    else VoidSkillClient.start(msg.skill(), msg.center(), msg.radius(), msg.caster());
+                    else VoidSkillClient.start(msg);
                 })).add();
         CHANNEL.messageBuilder(Rules.class, 4, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(Rules::write).decoder(Rules::read)

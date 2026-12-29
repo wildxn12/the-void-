@@ -10,6 +10,7 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -25,7 +26,7 @@ public final class VoidSkillServer {
     /** Handles a request from a client. Nothing the client sends is trusted. */
     public static void cast(ServerPlayer player, VoidSkill skill, BlockPos target) {
         if (!player.isAlive() || player.isSpectator()) return;
-        BlockPos center = skill == VoidSkill.DOMAIN ? player.blockPosition() : target;
+        BlockPos center = skill.selfCentered() ? player.blockPosition() : target;
         if (center.distSqr(player.blockPosition()) > 48 * 48) return;
         String key = player.getUUID() + ":" + skill.name();
         int now = player.server.getTickCount();
@@ -46,8 +47,12 @@ public final class VoidSkillServer {
         boolean damage = authorized && VoidServerConfig.MOB_DAMAGE.get();
         if (!authorized) tell(player, "Visual only: the world owner has not authorized you.");
         else if (!VoidServerConfig.TERRAIN.get()) tell(player, "Terrain destruction is off.");
-        VoidDestruction.start(player, skill, center, radius, terrain, damage);
-        VoidNetwork.sendEffect(player, skill, center, radius);
+        // The ray's end comes from the server's own view of where the player looks.
+        Vec3 end = player.getEyePosition().add(player.getLookAngle().scale(radius));
+        long seed = player.getRandom().nextLong();
+        int[] targets = VoidDestruction.start(player, skill, center, end, radius, seed, terrain, damage);
+        if (skill == VoidSkill.OBLIVION && !damage) tell(player, "Oblivion erases mobs only when Mob damage is ON.");
+        VoidNetwork.sendEffect(player, skill, center, end, radius, seed, targets);
     }
 
     private static void tell(ServerPlayer player, String text) {

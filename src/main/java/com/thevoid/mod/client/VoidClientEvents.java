@@ -51,6 +51,12 @@ public final class VoidClientEvents {
             VoidSkillClient.press(VoidSkill.COLLAPSE);
         } else if (VoidKeyBindings.DOMAIN.isActiveAndMatches(key)) {
             VoidSkillClient.press(VoidSkill.DOMAIN);
+        } else if (VoidKeyBindings.METEOR.isActiveAndMatches(key)) {
+            VoidSkillClient.press(VoidSkill.METEOR);
+        } else if (VoidKeyBindings.BEAM.isActiveAndMatches(key)) {
+            VoidSkillClient.press(VoidSkill.BEAM);
+        } else if (VoidKeyBindings.OBLIVION.isActiveAndMatches(key)) {
+            VoidSkillClient.press(VoidSkill.OBLIVION);
         }
     }
 
@@ -88,6 +94,9 @@ public final class VoidClientEvents {
             event.register(VoidKeyBindings.BURST);
             event.register(VoidKeyBindings.COLLAPSE);
             event.register(VoidKeyBindings.DOMAIN);
+            event.register(VoidKeyBindings.METEOR);
+            event.register(VoidKeyBindings.BEAM);
+            event.register(VoidKeyBindings.OBLIVION);
         }
 
         @SubscribeEvent
@@ -109,6 +118,12 @@ public final class VoidClientEvents {
                     int side = (int) (strength * 110 * (10 - i) / 10F) << 24 | 0x3A0A70;
                     graphics.fill(i * strip, edgeY, (i + 1) * strip, height - edgeY, side);
                     graphics.fill(width - (i + 1) * strip, edgeY, width - i * strip, height - edgeY, side);
+                }
+            });
+
+            event.registerAboveAll("skill_flash", (gui, graphics, partialTick, width, height) -> {
+                if (VoidConfig.SCREEN_FX.get() && VoidSkillClient.flash > 0.02F) {
+                    graphics.fill(0, 0, width, height, (int) (VoidSkillClient.flash * 120) << 24 | 0x9A55FF);
                 }
             });
 

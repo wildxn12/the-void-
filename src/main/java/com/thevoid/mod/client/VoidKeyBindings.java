@@ -26,5 +26,17 @@ public final class VoidKeyBindings {
             KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V,
             "key.categories.thevoid");
 
+    public static final KeyMapping METEOR = new KeyMapping("key.thevoid.meteor",
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Z,
+            "key.categories.thevoid");
+
+    public static final KeyMapping BEAM = new KeyMapping("key.thevoid.beam",
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X,
+            "key.categories.thevoid");
+
+    public static final KeyMapping OBLIVION = new KeyMapping("key.thevoid.oblivion",
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C,
+            "key.categories.thevoid");
+
     private VoidKeyBindings() {}
 }

@@ -1,0 +1,65 @@
+{
+ "burst": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "thevoid:burst",
+    "attenuation_distance": 16
+   }
+  ]
+ },
+ "blackhole": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "thevoid:blackhole",
+    "attenuation_distance": 16
+   }
+  ]
+ },
+ "collapse": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "thevoid:collapse",
+    "attenuation_distance": 16
+   }
+  ]
+ },
+ "domain": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "thevoid:domain",
+    "attenuation_distance": 16
+   }
+  ]
+ },
+ "meteor": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "thevoid:meteor",
+    "attenuation_distance": 16
+   }
+  ]
+ },
+ "beam": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "thevoid:beam",
+    "attenuation_distance": 16
+   }
+  ]
+ },
+ "oblivion": {
+  "category": "player",
+  "sounds": [
+   {
+    "name": "thevoid:oblivion",
+    "attenuation_distance": 16
+   }
+  ]
+ }
+}

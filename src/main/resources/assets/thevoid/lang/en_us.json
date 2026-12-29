@@ -2,7 +2,10 @@
   "key.thevoid.menu": "Open The Void menu",
   "key.thevoid.transform": "Void transformation",
   "key.thevoid.burst": "Cosmic Burst",
-  "key.thevoid.collapse": "Gravity Collapse",
+  "key.thevoid.collapse": "Black Hole",
+  "key.thevoid.meteor": "Void Meteor Rain",
+  "key.thevoid.beam": "Annihilation Ray",
+  "key.thevoid.oblivion": "Oblivion (erase mobs)",
   "key.thevoid.domain": "Cosmic Domain: Annihilation",
   "key.categories.thevoid": "THE VOID"
 }

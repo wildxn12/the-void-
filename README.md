@@ -30,10 +30,19 @@ Option B, on GitHub (nothing to install)
 - VOID POWER: duration (1-10 s), aura, particles, purple energy, sound, screen effects.
 - SKIN COLOR and SETTINGS work as before. Void mode is pure black (#000000) and overrides the color.
 
-## Cosmic skills
-R = Cosmic Burst (radius 12, 12 s), G = Gravity Collapse (radius 18, 35 s),
-V = Cosmic Domain: Annihilation (radius 64, 30 s, 180 s).
-Press once for the preview, again to confirm.
+## Cosmic skills (press once to preview, again to confirm)
+| Key | Skill | What it does | Cooldown |
+|---|---|---|---|
+| R | Cosmic Burst | shockwave, throws mobs away, spherical hole | 12 s |
+| G | Black Hole | pulls mobs up into a black hole, bowl crater | 35 s |
+| V | Domain: Annihilation | 30 s dome, meteors of cubes, radius 64 | 180 s |
+| Z | Void Meteor Rain | 12 meteors, many small craters | 25 s |
+| X | Annihilation Ray | beam where you look, carves a 48 block tunnel | 15 s |
+| C | Oblivion | mobs dissolve into cubes (needs Mob damage ON; no drops) | 45 s |
+
+Oblivion skips players, villagers, pets, named mobs, the Ender Dragon, Wither and Warden.
+K opens a radial menu. X and C are also vanilla's hotbar save/load keys in Creative; rebind if needed.
+Shader packs may change how the 3D effects look.
 
 **Back up your world first. Destroyed blocks drop nothing and cannot be undone.**
 

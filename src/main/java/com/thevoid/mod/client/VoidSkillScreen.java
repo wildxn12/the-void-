@@ -54,7 +54,7 @@ public class VoidSkillScreen extends VoidScreen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawCenteredString(font, "R: Burst   G: Collapse   V: Domain", width / 2, top + 182, 0xFFC79BFF);
-        graphics.drawCenteredString(font, "Cooldowns 12 / 35 / 180 s", width / 2, top + 196, 0xFF9C86BD);
+        graphics.drawCenteredString(font, "R Burst   G Black Hole   V Domain", width / 2, top + 182, 0xFFC79BFF);
+        graphics.drawCenteredString(font, "Z Meteors   X Ray   C Oblivion", width / 2, top + 196, 0xFF9C86BD);
     }
 }

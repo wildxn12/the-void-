@@ -1,5 +1,6 @@
 package com.thevoid.mod.client;
 
+import com.thevoid.mod.TheVoidMod;
 import com.thevoid.mod.VoidConfig;
 import com.thevoid.mod.net.VoidNetwork;
 import com.thevoid.mod.skill.VoidSkill;
@@ -8,40 +9,48 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundEvents;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import org.joml.Vector3f;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** Targeting, preview and visuals. Never changes blocks. */
+/** Targeting, effect timing, sounds and screen shake. Never changes blocks. */
 public final class VoidSkillClient {
-    private static final ParticleOptions PURPLE = new DustParticleOptions(new Vector3f(0.55F, 0.1F, 0.95F), 2F);
-    private static final ParticleOptions BLACK = new DustParticleOptions(new Vector3f(0F, 0F, 0F), 2F);
-
-    private static final class Effect {
-        VoidSkill skill;
-        BlockPos center;
-        int radius, age, length;
-        int caster;
+    static final class Target {
+        int id;
+        AABB box;
     }
 
-    private static final List<Effect> EFFECTS = new ArrayList<>();
-    private static VoidSkill pending;
-    private static BlockPos pendingCenter;
+    static final class Effect {
+        VoidSkill skill;
+        BlockPos center;
+        Vec3 end;
+        int radius, age, caster;
+        long seed;
+        List<Vec3> impacts = new ArrayList<>();
+        List<Integer> impactTicks = new ArrayList<>();
+        List<Target> targets = new ArrayList<>();
+    }
+
+    static final List<Effect> EFFECTS = new ArrayList<>();
+    static VoidSkill pending;
+    static BlockPos pendingCenter;
     private static int pendingTicks;
     public static boolean terrain, mobDamage;
     public static int maxRadius = 64, strength = 3;
+    public static float flash, shake;
 
     public static void rules(boolean terrainOn, boolean mobs, int radius, int power) {
         terrain = terrainOn;
@@ -65,7 +74,7 @@ public final class VoidSkillClient {
             return;
         }
         BlockPos center = mc.player.blockPosition();
-        if (skill != VoidSkill.DOMAIN) {
+        if (!skill.selfCentered()) {
             HitResult hit = mc.player.pick(32, 0F, false);
             if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) {
                 center = block.getBlockPos();
@@ -79,18 +88,38 @@ public final class VoidSkillClient {
         pendingCenter = center;
         pendingTicks = 100;
         mc.player.displayClientMessage(Component.literal(
-                skill.title + ": press the same key again to confirm"), true);
+                skill.title + ": press its key again to confirm"), true);
     }
 
-    public static void start(int skill, BlockPos center, int radius, int casterId) {
-        Effect effect = new Effect();
-        effect.skill = VoidSkill.values()[skill];
-        effect.center = center;
-        effect.radius = radius;
-        effect.caster = casterId;
-        effect.length = effect.skill == VoidSkill.DOMAIN ? effect.skill.durationTicks : 40;
-        EFFECTS.add(effect);
-        boom(center, 0.6F);
+    public static void start(VoidNetwork.Effect msg) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null || msg.skill() >= VoidSkill.values().length) return;
+        Effect e = new Effect();
+        e.skill = VoidSkill.values()[msg.skill()];
+        e.center = msg.center();
+        e.end = msg.end();
+        e.radius = msg.radius();
+        e.caster = msg.caster();
+        e.seed = msg.seed();
+        if (e.skill == VoidSkill.METEOR) {
+            for (int[] hit : VoidSkill.impacts(e.seed, e.radius)) {
+                int x = e.center.getX() + hit[0], z = e.center.getZ() + hit[1];
+                int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+                e.impacts.add(new Vec3(x + 0.5, y, z + 0.5));
+                e.impactTicks.add(hit[2]);
+            }
+        }
+        for (int id : msg.targets()) {
+            Entity entity = level.getEntity(id);
+            if (entity == null) continue;
+            Target target = new Target();
+            target.id = id;
+            target.box = entity.getBoundingBox();
+            e.targets.add(target);
+        }
+        EFFECTS.add(e);
+        sound(Vec3.atCenterOf(e.center), e.skill.sound, 1F);
+        impulse(Vec3.atCenterOf(e.center), e.skill == VoidSkill.DOMAIN ? 0.8F : 0.5F);
     }
 
     public static void stop(int casterId) {
@@ -100,101 +129,90 @@ public final class VoidSkillClient {
     public static void clear() {
         EFFECTS.clear();
         pending = null;
+        flash = shake = 0;
+    }
+
+    /** True while Oblivion has dissolved most of this mob. */
+    static boolean isDissolved(int entityId) {
+        for (Effect e : EFFECTS) {
+            for (Target t : e.targets) {
+                if (t.id == entityId && (e.age > 22 || e.age > 10 && e.age % 4 < 2)) return true;
+            }
+        }
+        return false;
     }
 
     public static void tick() {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null || mc.isPaused()) return;
-        float amount = VoidConfig.PARTICLES.get().floatValue();
-        if (pending != null) {
-            if (--pendingTicks <= 0) pending = null;
-            else if (pendingTicks % 5 == 0) outline(level, pending, pendingCenter,
-                    Math.min(pending.radius, maxRadius));
-        }
-        EFFECTS.removeIf(effect -> {
-            effect.age++;
-            animate(level, effect, amount);
-            if (effect.age < effect.length) return false;
-            boom(effect.center, 0.8F);
-            level.addParticle(ParticleTypes.EXPLOSION_EMITTER, true, effect.center.getX() + 0.5,
-                    effect.center.getY() + 1, effect.center.getZ() + 0.5, 0, 0, 0);
-            return true;
+        flash *= 0.82F;
+        shake *= 0.88F;
+        if (pending != null && --pendingTicks <= 0) pending = null;
+        EFFECTS.removeIf(e -> {
+            e.age++;
+            Vec3 center = Vec3.atCenterOf(e.center);
+            for (Target t : e.targets) {
+                Entity entity = level.getEntity(t.id);
+                if (entity != null) t.box = entity.getBoundingBox();
+            }
+            for (int i = 0; i < e.impacts.size(); i++) {
+                if (e.impactTicks.get(i) != e.age) continue;
+                Vec3 hit = e.impacts.get(i);
+                sound(hit, "meteor", 0.8F + level.random.nextFloat() * 0.4F);
+                impulse(hit, 0.45F);
+                level.addParticle(ParticleTypes.EXPLOSION_EMITTER, true, hit.x, hit.y + 0.5, hit.z, 0, 0, 0);
+                debris(level, BlockPos.containing(hit).below(), 24);
+            }
+            if (e.skill == VoidSkill.COLLAPSE && e.age < 90) debris(level, randomNear(level, e, e.center), 4);
+            if (e.skill == VoidSkill.BURST && e.age < 16) debris(level, randomNear(level, e, e.center), 8);
+            if (e.skill == VoidSkill.DOMAIN && e.age % 30 == 0) impulse(center, 0.25F);
+            // The big finish: collapse of the black hole or the domain.
+            int finale = e.skill == VoidSkill.COLLAPSE ? 90 : e.skill == VoidSkill.DOMAIN ? 570 : -1;
+            if (e.age == finale) {
+                sound(center, "collapse", 1F);
+                impulse(center, 1F);
+                level.addParticle(ParticleTypes.EXPLOSION_EMITTER, true, center.x, center.y + 4, center.z, 0, 0, 0);
+            }
+            return e.age >= e.skill.effectTicks;
         });
     }
 
-    private static void animate(ClientLevel level, Effect e, float amount) {
+    private static BlockPos randomNear(ClientLevel level, Effect e, BlockPos center) {
         RandomSource random = level.random;
-        double cx = e.center.getX() + 0.5, cy = e.center.getY() + 0.5, cz = e.center.getZ() + 0.5;
-        if (e.skill == VoidSkill.BURST) {
-            if (e.age <= 20 && e.age % 2 == 0) {
-                ring(level, cx, cy + 0.5, cz, e.radius * e.age / 20.0, Math.round(48 * amount), PURPLE);
-            }
-        } else if (e.skill == VoidSkill.COLLAPSE) {
-            // Debris made of the real nearby blocks, thrown toward the center.
-            for (int i = Math.round(30 * amount); i > 0; i--) {
-                BlockPos pos = e.center.offset(random.nextInt(e.radius * 2 + 1) - e.radius,
-                        random.nextInt(9) - 3, random.nextInt(e.radius * 2 + 1) - e.radius);
-                BlockState state = level.getBlockState(pos);
-                if (state.isAir() || !state.getFluidState().isEmpty()) continue;
-                double x = pos.getX() + 0.5, y = pos.getY() + 1.1, z = pos.getZ() + 0.5;
-                level.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, state), true, x, y, z,
-                        (cx - x) * 0.3, (cy + 3 - y) * 0.3, (cz - z) * 0.3);
-            }
-            ring(level, cx, cy + 1, cz, e.radius * (1 - (e.age % 20) / 20.0), Math.round(32 * amount), BLACK);
-        } else {
-            int left = e.length - e.age;
-            double shrink = left < 60 ? left / 60.0 : 1; // collapse during the last 3 s
-            if (VoidConfig.DOMAIN_FX.get()) {
-                for (int i = Math.round(140 * amount); i > 0; i--) {
-                    double angle = random.nextDouble() * Math.PI * 2;
-                    double up = random.nextDouble(); // uniform over a hemisphere
-                    double flat = Math.sqrt(1 - up * up) * e.radius * shrink;
-                    level.addParticle(random.nextInt(3) == 0 ? BLACK : PURPLE, true,
-                            cx + Math.cos(angle) * flat, cy + up * e.radius * shrink,
-                            cz + Math.sin(angle) * flat, 0, 0, 0);
-                }
-            }
-            // Expanding voxel shockwave, repeating every 4 s.
-            if (e.age % 2 == 0) {
-                double wave = e.radius * ((e.age % 80) / 80.0) * shrink;
-                ParticleOptions voxel = new BlockParticleOption(ParticleTypes.BLOCK,
-                        Blocks.CRYING_OBSIDIAN.defaultBlockState());
-                ring(level, cx, cy + 0.6, cz, wave, Math.round(64 * amount), voxel);
-            }
-            if (e.age % 40 == 0) boom(e.center, 0.5F);
+        int x = center.getX() + random.nextInt(e.radius * 2 + 1) - e.radius;
+        int z = center.getZ() + random.nextInt(e.radius * 2 + 1) - e.radius;
+        return new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1, z);
+    }
+
+    /** Vanilla block particles made from the real block at that spot. */
+    private static void debris(ClientLevel level, BlockPos pos, int amount) {
+        BlockState state = level.getBlockState(pos);
+        if (state.isAir() || !state.getFluidState().isEmpty()) return;
+        RandomSource random = level.random;
+        int count = Math.round(amount * VoidConfig.PARTICLES.get().floatValue());
+        for (int i = 0; i < count; i++) {
+            level.addParticle(new BlockParticleOption(ParticleTypes.BLOCK, state), true,
+                    pos.getX() + random.nextDouble(), pos.getY() + 1.1, pos.getZ() + random.nextDouble(),
+                    random.nextGaussian() * 0.3, 0.5 + random.nextDouble(), random.nextGaussian() * 0.3);
         }
     }
 
-    private static void ring(ClientLevel level, double x, double y, double z, double radius,
-                             int points, ParticleOptions type) {
-        for (int i = 0; i < points; i++) {
-            double angle = Math.PI * 2 * i / points;
-            level.addParticle(type, true, Math.floor(x + Math.cos(angle) * radius) + 0.5, y,
-                    Math.floor(z + Math.sin(angle) * radius) + 0.5, 0, 0, 0);
-        }
+    /** Shake and flash, fading with distance. */
+    private static void impulse(Vec3 at, float power) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        float near = (float) Math.max(0, 1 - mc.player.position().distanceTo(at) / 96);
+        shake = Math.min(1F, Math.max(shake, power * near));
+        flash = Math.min(1F, Math.max(flash, (power - 0.4F) * near));
     }
 
-    /** Ground circle plus two arcs showing the height and depth of the area. */
-    private static void outline(ClientLevel level, VoidSkill skill, BlockPos center, int r) {
-        double cx = center.getX() + 0.5, cy = center.getY() + 1.1, cz = center.getZ() + 0.5;
-        ring(level, cx, cy, cz, r, Math.min(160, r * 6), PURPLE);
-        for (int i = 0; i <= 24; i++) {
-            double a = Math.PI * i / 24 - Math.PI / 2;
-            double flat = Math.sin(a) * r;
-            double up = Math.cos(a) * skill.height(r), down = -Math.cos(a) * skill.depth(r);
-            for (double y : new double[]{up, down}) {
-                level.addParticle(PURPLE, true, cx + flat, cy + y, cz, 0, 0, 0);
-                level.addParticle(PURPLE, true, cx, cy + y, cz + flat, 0, 0, 0);
-            }
-        }
-    }
-
-    private static void boom(BlockPos pos, float pitch) {
+    /** Custom sounds are played by name, so nothing has to be added to the game registry. */
+    private static void sound(Vec3 at, String name, float pitch) {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null || !VoidConfig.SOUND.get()) return;
-        level.playLocalSound(pos.getX(), pos.getY(), pos.getZ(), SoundEvents.GENERIC_EXPLODE,
-                SoundSource.PLAYERS, 1F, pitch, false);
+        SoundEvent event = SoundEvent.createVariableRangeEvent(new ResourceLocation(TheVoidMod.MOD_ID, name));
+        level.playLocalSound(at.x, at.y, at.z, event, SoundSource.PLAYERS, 4F, pitch, false);
     }
 
     private VoidSkillClient() {}
